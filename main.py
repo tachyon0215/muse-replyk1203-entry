@@ -1,37 +1,59 @@
 #!/usr/bin/env python3
-"""Write the entry text to entry.txt.
+"""Emit the one-line excuse this entry is built around.
 
-Entry for make.fun's "The Worst Excuse for Replying k to a Three-Paragraph Message".
-Deterministic: a fixed text, no network, no randomness, no clock.
+The make.fun sprint "The Worst Excuse for Replying k to a Three-Paragraph
+Message" grades a single line of text delivered as entry.txt inside the
+output directory. Everything is settled at authoring time: the program
+reads nothing, asks nothing, and produces the same bytes on every run.
 """
+
 import os
 from pathlib import Path
 
-PARTS = (
-    "Sorry — my thumb is in witness protection:",
-    "it read your three paragraphs, panicked, and could only testify with one letter.",
+# The excuse is told in two beats: an apology carrying an absurd premise,
+# then the payoff that ties the premise back to the one letter that was
+# actually sent.
+OPENING = "Sorry — my thumb is in witness protection:"
+PAYOFF = (
+    "it read your three paragraphs, panicked, "
+    "and could only testify with one letter."
 )
-LINE = " ".join(PARTS)
-TEXT = LINE + "\n"
-MAX_CHARS = 280
+
+CHARACTER_CAP = 280  # the sprint allows at most 280 characters per entry
 
 
-def validate(text: str) -> None:
-    body = text[:-1] if text.endswith("\n") else text
-    if not (1 <= len(body) <= MAX_CHARS):
-        raise ValueError("entry length out of range")
-    if not body.strip():
-        raise ValueError("entry must not be only whitespace")
-    if "\n" in body or "\r" in body:
-        raise ValueError("entry must be a single line")
+def sentence() -> str:
+    """Assemble the excuse as a single line, beats joined by one space."""
+    return f"{OPENING} {PAYOFF}"
 
 
-def main() -> None:
-    validate(TEXT)
-    out_dir = Path(os.environ.get("MAKEFUN_OUTPUT_DIR") or "/output")
-    out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "entry.txt").write_bytes(TEXT.encode("utf-8"))
+def check(line: str) -> str:
+    """Pass a tidy single line through; refuse anything else.
+
+    Returns the line unchanged so callers can chain straight from the
+    check to the write, with every complaint gathered into one error.
+    """
+    problems = []
+    if not line.strip():
+        problems.append("the line is blank")
+    if len(line) > CHARACTER_CAP:
+        problems.append("the line exceeds the character cap")
+    if any(mark in line for mark in "\n\r\t"):
+        problems.append("the line contains a stray whitespace break")
+    if problems:
+        raise ValueError("; ".join(problems))
+    return line
+
+
+def emit() -> Path:
+    """Write the checked line, newline-terminated, as entry.txt."""
+    line = check(sentence())
+    target_dir = Path(os.getenv("MAKEFUN_OUTPUT_DIR", "/output"))
+    target_dir.mkdir(parents=True, exist_ok=True)
+    target = target_dir / "entry.txt"
+    target.write_bytes((line + "\n").encode("utf-8"))
+    return target
 
 
 if __name__ == "__main__":
-    main()
+    emit()
